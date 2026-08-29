@@ -115,7 +115,7 @@ def test_dynamic_reuse_session_is_created_once_for_multiple_fetches(
         def __exit__(self, *args: object) -> None:
             return None
 
-        def fetch(self, url: str) -> Selector:
+        def fetch(self, url: str, **kwargs: Any) -> Selector:
             fetched.append(url)
             return Selector("<html></html>", url=url)
 
@@ -126,6 +126,8 @@ def test_dynamic_reuse_session_is_created_once_for_multiple_fetches(
         fetcher.fetch("http://127.0.0.1:8768/listing/page-2.html")
 
     assert len(created) == 1
+    assert created[0]["google_search"] is False
+    assert callable(created[0]["page_setup"])
     assert fetched == [
         "http://127.0.0.1:8768/listing/page-1.html",
         "http://127.0.0.1:8768/listing/page-2.html",

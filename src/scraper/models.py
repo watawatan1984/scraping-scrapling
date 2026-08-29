@@ -36,6 +36,7 @@ class FetcherSpec:
 class AdaptiveSpec:
     enabled: bool = True
     auto_save: bool = True
+    storage_path: Path | None = None
 
 
 @dataclass(slots=True)

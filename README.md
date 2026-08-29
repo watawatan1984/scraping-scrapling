@@ -54,11 +54,11 @@ Get-Content -LiteralPath output/items.csv -Encoding UTF8
 
 既定の `fetcher.mode: http` は Scrapling の `Fetcher` を使います。静的HTMLやローカルデモのようなページに向いています。
 
-`fetcher.mode: dynamic` は Scrapling の `DynamicFetcher` を使い、JavaScript実行が必要なページ向けです。Scrapling の Chromium / Google Chrome 経路として扱い、Safari や Firefox automation 対応は主張しません。ブラウザ依存を入れるため、初回に `scrapling install` を実行してください。
+`fetcher.mode: dynamic` は Scrapling の `DynamicFetcher` を使い、JavaScript実行が必要なページ向けです。Scrapling の Chromium / Google Chrome 経路として扱い、Safari や Firefox automation 対応は主張しません。ブラウザ依存を入れるため、初回に `scrapling install` を実行してください。DynamicFetcherではtop-level pageだけでなくブラウザsubrequestもsame-originかつrobots許可済みのURLだけ継続し、外部originやrobotsで拒否されたsubrequestはabortします。
 
 ## Selectorとadaptive recovery
 
-抽出は `Selector` の CSS/XPath を使います。`adaptive.enabled: true` では、Scrapling の adaptive recovery により、軽いDOM変更に対して過去の取得手掛かりを使った復元を試します。`adaptive.auto_save: true` はローカル検証用の既定です。セレクタが意味的に変わった場合は、YAMLの `extract.fields` を更新してください。
+抽出は `Selector` の CSS/XPath を使います。`adaptive.enabled: true` では、Scrapling の adaptive recovery により、軽いDOM変更に対して過去の取得手掛かりを使った復元を試します。`adaptive.auto_save: true` はローカル検証用の既定で、保存先はrepo内の `.scrapling/adaptive.sqlite3` です。`adaptive.auto_save: false` では永続storageを作りません。セレクタが意味的に変わった場合は、YAMLの `extract.fields` を更新してください。
 
 ## Spiderクロールと停止条件
 
@@ -70,11 +70,13 @@ Get-Content -LiteralPath output/items.csv -Encoding UTF8
 
 `session.reuse: true` では1回の実行中だけCookie/sessionを再利用します。保存済みprofileを読む場合は `session.load_persisted: true` と `session.path: env:SCRAPER_SESSION_PATH` を明示します。秘密情報、Cookie、profile、取得データは `.gitignore` の対象です。
 
+Scraplingのstealth由来の既定挙動は安全側に寄せています。HTTP Fetcher/FetcherSessionは `stealthy_headers: false`、DynamicFetcher/DynamicSessionは `google_search: false` を明示し、Scrapling既定のGoogle Refererを付けません。
+
 `request.delay_seconds`、`request.max_retries`、`request.backoff_seconds` は相手先と自分の実行環境を守るための必須設定です。大量取得、短いsleep、無制限retryはこのboilerplateの想定外です。
 
 ## ログ・Screenshot・CSVでのデバッグ
 
-ログは `%(asctime)s %(levelname)s %(name)s %(message)s` 形式でstderrに出ます。`logging.level: DEBUG` はローカル検証でだけ使ってください。CSVは `output.path` 配下に閉じ込められ、既定は `output/items.csv` です。
+ログは `%(asctime)s %(levelname)s %(name)s %(message)s` 形式でstderrに出ます。`logging.level: DEBUG` はローカル検証でだけ使ってください。CSVは `output.path` 配下に閉じ込められ、既定は `output/items.csv` です。adaptive storage、session/profile、CSV outputはいずれもGit ignore対象です。
 
 DynamicFetcherの表示崩れを調べる場合は、Scrapling/ブラウザ側の screenshot 機能や手動ブラウザ確認を使います。ただし screenshot、storage state、profile はコミットしません。CSVの列順やBOMは `examples/expected/results.csv` と突き合わせます。
 

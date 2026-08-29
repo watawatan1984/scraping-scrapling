@@ -122,6 +122,8 @@ def test_dynamic_fetcher_receives_extra_headers_and_useragent(monkeypatch: pytes
 
     assert captured["useragent"] == "DemoBot/1.0"
     assert captured["extra_headers"] == {"X-Trace": "trace-id"}
+    assert captured["google_search"] is False
+    assert callable(captured["page_setup"])
     assert "headers" not in captured
 
 
@@ -214,8 +216,15 @@ def test_http_session_reuse_uses_fetcher_session(monkeypatch: pytest.MonkeyPatch
 
     assert captured["init"]["headers"] == {}
     assert captured["init"]["timeout"] == 15.0
-    assert captured["init"]["selector_config"] == {"adaptive": True}
-    assert captured["get"] == {}
+    assert captured["init"]["stealthy_headers"] is False
+    assert captured["init"]["selector_config"]["adaptive"] is True
+    assert captured["init"]["selector_config"]["storage_args"]["storage_file"].endswith(
+        ".scrapling\\adaptive.sqlite3"
+    )
+    assert captured["get"]["selector_config"]["adaptive"] is True
+    assert captured["get"]["selector_config"]["storage_args"]["url"] == (
+        "http://127.0.0.1:8768/listing/page-1.html"
+    )
 
 
 def test_dynamic_persisted_session_uses_contained_user_data_dir(
@@ -249,7 +258,8 @@ def test_dynamic_persisted_session_uses_contained_user_data_dir(
         def __exit__(self, *args: object) -> None:
             return None
 
-        def fetch(self, url: str) -> Selector:
+        def fetch(self, url: str, **kwargs: Any) -> Selector:
+            captured["fetch"] = kwargs
             return Selector("<html></html>", url=url)
 
     monkeypatch.setattr("scraper.fetching.DynamicSession", FakeDynamicSession)
@@ -257,6 +267,8 @@ def test_dynamic_persisted_session_uses_contained_user_data_dir(
     fetch_page(config, "http://127.0.0.1:8768/listing/page-1.html")
 
     assert captured["user_data_dir"] == str(session_root)
+    assert captured["google_search"] is False
+    assert captured["fetch"]["selector_config"]["adaptive"] is True
 
 
 def test_runner_uses_demo_spider_parse_in_production_path(

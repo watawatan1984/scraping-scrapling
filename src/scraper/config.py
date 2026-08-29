@@ -84,6 +84,7 @@ def validate_config(raw: dict[str, object], base_dir: Path | None = None) -> Scr
     if session_name and not SESSION_NAME.fullmatch(session_name):
         raise ValueError("session.name must contain only letters, digits, dot, underscore, or dash")
     session_path = _session_path(session_raw, resolved_base_dir, session_name)
+    adaptive_storage_path = _adaptive_storage_path(adaptive_raw, resolved_base_dir)
 
     max_retries = _as_int(request_raw.get("max_retries", 3), "request.max_retries")
     backoff_seconds = _as_float(
@@ -118,6 +119,7 @@ def validate_config(raw: dict[str, object], base_dir: Path | None = None) -> Scr
         adaptive=AdaptiveSpec(
             enabled=_as_bool(adaptive_raw.get("enabled", True), "adaptive.enabled"),
             auto_save=_as_bool(adaptive_raw.get("auto_save", True), "adaptive.auto_save"),
+            storage_path=adaptive_storage_path,
         ),
         session=SessionSpec(
             reuse=_as_bool(session_raw.get("reuse", True), "session.reuse"),
@@ -228,6 +230,22 @@ def _session_path(
         return None
     name = session_name or "default"
     return (sessions_root / name).resolve()
+
+
+def _adaptive_storage_path(raw: dict[str, object], base_dir: Path) -> Path:
+    configured_path = raw.get("storage_path")
+    storage_root = (base_dir / ".scrapling").resolve()
+    if configured_path is None:
+        resolved = storage_root / "adaptive.sqlite3"
+    else:
+        if not isinstance(configured_path, str) or not configured_path:
+            raise ValueError("adaptive.storage_path must be a non-empty string")
+        path = Path(configured_path)
+        resolved = path.resolve() if path.is_absolute() else (base_dir / path).resolve()
+    _ensure_under(resolved, storage_root, "adaptive.storage_path")
+    if resolved.exists() and resolved.is_dir():
+        raise ValueError("adaptive.storage_path points to a directory")
+    return resolved
 
 
 def _contained_output_path(raw_path: str, safe_root: Path) -> Path:

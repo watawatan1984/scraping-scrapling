@@ -54,11 +54,11 @@ Edit `config/example.yaml` through these keys:
 
 The default `fetcher.mode: http` uses Scrapling `Fetcher`. It fits static HTML and the local demo site.
 
-`fetcher.mode: dynamic` uses Scrapling `DynamicFetcher` for pages that need JavaScript rendering. Treat it as Scrapling's Chromium / Google Chrome path; do not present it as Safari or Firefox automation. Run `scrapling install` once to install browser dependencies.
+`fetcher.mode: dynamic` uses Scrapling `DynamicFetcher` for pages that need JavaScript rendering. Treat it as Scrapling's Chromium / Google Chrome path; do not present it as Safari or Firefox automation. Run `scrapling install` once to install browser dependencies. DynamicFetcher continues browser subrequests only when they are same-origin and robots-allowed; cross-origin or robots-denied subrequests are aborted.
 
 ## Selector and Adaptive Recovery
 
-Extraction uses Scrapling `Selector` with CSS or XPath. With `adaptive.enabled: true`, Scrapling adaptive recovery can try to recover from small DOM changes using previously saved hints. `adaptive.auto_save: true` is the local-demo default. If the page meaning changes, update `extract.fields` in YAML.
+Extraction uses Scrapling `Selector` with CSS or XPath. With `adaptive.enabled: true`, Scrapling adaptive recovery can try to recover from small DOM changes using previously saved hints. `adaptive.auto_save: true` is the local-demo default and stores data at `.scrapling/adaptive.sqlite3` inside the repo. `adaptive.auto_save: false` creates no persistent storage. If the page meaning changes, update `extract.fields` in YAML.
 
 ## Spider Crawling and Stop Conditions
 
@@ -70,11 +70,13 @@ Extraction uses Scrapling `Selector` with CSS or XPath. With `adaptive.enabled: 
 
 `session.reuse: true` reuses cookies/session state only within the current run. Persisted profile loading is opt-in with `session.load_persisted: true` and `session.path: env:SCRAPER_SESSION_PATH`. Secrets, cookies, profiles, sessions, and crawl output are ignored by Git.
 
+Scrapling stealth defaults are explicitly disabled where this boilerplate uses them: HTTP Fetcher/FetcherSession sends `stealthy_headers: false`, and DynamicFetcher/DynamicSession sends `google_search: false`, so Scrapling's default Google Referer is not added.
+
 `request.delay_seconds`, `request.max_retries`, and `request.backoff_seconds` are required operating controls. This boilerplate is not designed for bulk scraping, very short sleeps, or unbounded retries.
 
 ## Debugging with Logs, Screenshots, and CSV
 
-Logs use `%(asctime)s %(levelname)s %(name)s %(message)s` and go to stderr. Use `logging.level: DEBUG` only for local debugging. CSV output is contained under `output/`; the default is `output/items.csv`.
+Logs use `%(asctime)s %(levelname)s %(name)s %(message)s` and go to stderr. Use `logging.level: DEBUG` only for local debugging. CSV output is contained under `output/`; the default is `output/items.csv`. Adaptive storage, sessions/profiles, and CSV output are all ignored by Git.
 
 For DynamicFetcher rendering issues, use Scrapling/browser screenshot support or manual browser inspection. Do not commit screenshots, storage state, profiles, or captured data. Compare CSV columns and BOM behavior with `examples/expected/results.csv`.
 

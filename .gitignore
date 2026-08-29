@@ -9,6 +9,7 @@ htmlcov/
 .env
 .env.*
 output/
+.scrapling/
 playwright/.auth/
 cookies.json
 storage_state.json
