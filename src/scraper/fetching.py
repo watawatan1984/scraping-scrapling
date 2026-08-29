@@ -129,7 +129,7 @@ class FetchContext:
             return True
         origin = _network_origin(url)
         if origin is None:
-            return True
+            return False
         if origin not in self._allowed_origins:
             return False
         if split.path == "/robots.txt":

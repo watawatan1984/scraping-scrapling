@@ -160,6 +160,10 @@ def test_dynamic_fetcher_kwargs_disable_google_referer_and_route_subrequests(
     assert decision("http://allowed.test/favicon.ico") == "continue"
     assert decision("http://allowed.test/blocked.js") == "abort"
     assert decision("http://external.test/script.js") == "abort"
+    assert decision("file:///C:/Users/wata/Documents/New%20project/secret.txt") == "abort"
+    assert decision("ftp://allowed.test/file.txt") == "abort"
+    assert decision("ws://allowed.test/socket") == "abort"
+    assert decision("wss://allowed.test/socket") == "abort"
     assert robot_checks == [
         ("http://allowed.test/favicon.ico", "FinalBot/1.0"),
         ("http://allowed.test/blocked.js", "FinalBot/1.0"),
