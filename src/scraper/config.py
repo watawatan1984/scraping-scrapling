@@ -3,7 +3,6 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Any
 
 import yaml
 
@@ -21,7 +20,6 @@ from scraper.models import (
     TargetSpec,
     ThrottleSpec,
 )
-from scraper.models import ScraplingConfig
 
 LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 ENV_REF = re.compile(r"^env:([A-Za-z_][A-Za-z0-9_]*)$")
@@ -31,7 +29,7 @@ def load_config(path: Path) -> ScraplingConfig:
     with path.open(encoding="utf-8") as fh:
         raw = yaml.safe_load(fh) or {}
     if not isinstance(raw, dict):
-        raise ValueError("configuration root must be a mapping")
+        raise TypeError("configuration root must be a mapping")
     return validate_config(raw)
 
 
@@ -67,9 +65,11 @@ def validate_config(raw: dict[str, object]) -> ScraplingConfig:
     if not isinstance(output_path, str) or not output_path:
         raise ValueError("output.path must be a non-empty string")
 
-    max_retries = int(request_raw.get("max_retries", 3))
-    backoff_seconds = float(request_raw.get("backoff_seconds", 0.5))
-    delay_seconds = float(request_raw.get("delay_seconds", 0.25))
+    max_retries = _as_int(request_raw.get("max_retries", 3), "request.max_retries")
+    backoff_seconds = _as_float(
+        request_raw.get("backoff_seconds", 0.5), "request.backoff_seconds"
+    )
+    delay_seconds = _as_float(request_raw.get("delay_seconds", 0.25), "request.delay_seconds")
     if max_retries < 0:
         raise ValueError("request.max_retries must be >= 0")
     if backoff_seconds < 0 or delay_seconds < 0:
@@ -78,14 +78,16 @@ def validate_config(raw: dict[str, object]) -> ScraplingConfig:
     return ScraplingConfig(
         start_urls=start_urls,
         request=RequestSpec(
-            timeout_seconds=float(request_raw.get("timeout_seconds", 15.0)),
+            timeout_seconds=_as_float(
+                request_raw.get("timeout_seconds", 15.0), "request.timeout_seconds"
+            ),
             headers=headers,
             respect_robots_txt=bool(request_raw.get("respect_robots_txt", True)),
         ),
         limits=LimitSpec(
-            max_pages=int(limits_raw.get("max_pages", 3)),
-            max_items=int(limits_raw.get("max_items", 50)),
-            max_depth=int(limits_raw.get("max_depth", 2)),
+            max_pages=_as_int(limits_raw.get("max_pages", 3), "limits.max_pages"),
+            max_items=_as_int(limits_raw.get("max_items", 50), "limits.max_items"),
+            max_depth=_as_int(limits_raw.get("max_depth", 2), "limits.max_depth"),
         ),
         fetcher=FetcherSpec(mode=mode, headless=bool(fetcher_raw.get("headless", True))),  # type: ignore[arg-type]
         adaptive=AdaptiveSpec(
@@ -150,9 +152,9 @@ def _resolve_header_refs(raw: dict[str, object]) -> dict[str, str]:
     resolved: dict[str, str] = {}
     for key, value in raw.items():
         if not isinstance(key, str):
-            raise ValueError("request.headers keys must be strings")
+            raise TypeError("request.headers keys must be strings")
         if not isinstance(value, str):
-            raise ValueError(f"request.headers.{key} must be a string")
+            raise TypeError(f"request.headers.{key} must be a string")
         resolved[key] = _resolve_env_ref(value, f"request.headers.{key}")
     return resolved
 
@@ -161,7 +163,7 @@ def _optional_env_string(value: object, name: str) -> str | None:
     if value is None:
         return None
     if not isinstance(value, str):
-        raise ValueError(f"{name} must be a string")
+        raise TypeError(f"{name} must be a string")
     return _resolve_env_ref(value, name)
 
 
@@ -181,13 +183,13 @@ def _mapping(value: object, name: str, required: bool = True) -> dict[str, objec
     if value is None and not required:
         return {}
     if not isinstance(value, dict):
-        raise ValueError(f"{name} must be a mapping")
+        raise TypeError(f"{name} must be a mapping")
     return dict(value)
 
 
 def _list(value: object, name: str) -> list[object]:
     if not isinstance(value, list):
-        raise ValueError(f"{name} must be a list")
+        raise TypeError(f"{name} must be a list")
     return value
 
 
@@ -197,12 +199,24 @@ def _string_list(value: object, name: str, required: bool = True) -> list[str]:
     items = _list(value, name)
     if not all(isinstance(item, str) for item in items):
         raise ValueError(f"{name} must contain only strings")
-    return list(items)
+    return [str(item) for item in items]
 
 
 def _optional_string(value: object, name: str) -> str | None:
     if value is None:
         return None
     if not isinstance(value, str):
-        raise ValueError(f"{name} must be a string")
+        raise TypeError(f"{name} must be a string")
     return value
+
+
+def _as_int(value: object, name: str) -> int:
+    if not isinstance(value, int):
+        raise TypeError(f"{name} must be an integer")
+    return value
+
+
+def _as_float(value: object, name: str) -> float:
+    if not isinstance(value, int | float):
+        raise TypeError(f"{name} must be a number")
+    return float(value)

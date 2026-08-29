@@ -21,7 +21,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
         config = load_config(Path(args.config))
-    except (OSError, ValueError, yaml.YAMLError) as exc:
+    except (OSError, TypeError, ValueError, yaml.YAMLError) as exc:
         print(f"configuration error: {exc}", file=sys.stderr)
         return 2
     if args.dry_run:
