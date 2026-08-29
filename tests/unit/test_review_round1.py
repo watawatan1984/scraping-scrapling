@@ -218,9 +218,10 @@ def test_http_session_reuse_uses_fetcher_session(monkeypatch: pytest.MonkeyPatch
     assert captured["init"]["timeout"] == 15.0
     assert captured["init"]["stealthy_headers"] is False
     assert captured["init"]["selector_config"]["adaptive"] is True
-    assert captured["init"]["selector_config"]["storage_args"]["storage_file"].endswith(
-        ".scrapling\\adaptive.sqlite3"
-    )
+    storage_file = Path(captured["init"]["selector_config"]["storage_args"]["storage_file"])
+    assert storage_file.is_absolute()
+    assert storage_file.parts[-2:] == (".scrapling", "adaptive.sqlite3")
+    assert storage_file.parent == Path("config").resolve().parent / ".scrapling"
     assert captured["get"]["selector_config"]["adaptive"] is True
     assert captured["get"]["selector_config"]["storage_args"]["url"] == (
         "http://127.0.0.1:8768/listing/page-1.html"
