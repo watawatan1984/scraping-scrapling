@@ -43,6 +43,7 @@ class SessionSpec:
     reuse: bool = True
     load_persisted: bool = False
     name: str | None = None
+    path: Path | None = None
 
 
 @dataclass(slots=True)
@@ -73,6 +74,7 @@ class LimitSpec:
 @dataclass(slots=True)
 class OutputSpec:
     path: Path
+    safe_root: Path
     encoding: str = "utf-8-sig"
     include_header: bool = True
     field_order: list[str] | None = None

@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
+from typing import Literal, cast
 
 import yaml
 
@@ -23,6 +24,16 @@ from scraper.models import (
 
 LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 ENV_REF = re.compile(r"^env:([A-Za-z_][A-Za-z0-9_]*)$")
+SESSION_NAME = re.compile(r"^[A-Za-z0-9_.-]+$")
+SENSITIVE_HEADER_NAMES = {
+    "authorization",
+    "cookie",
+    "proxy-authorization",
+    "x-api-key",
+    "api-key",
+    "apikey",
+    "x-auth-token",
+}
 
 
 def load_config(path: Path) -> ScraplingConfig:
@@ -30,10 +41,11 @@ def load_config(path: Path) -> ScraplingConfig:
         raw = yaml.safe_load(fh) or {}
     if not isinstance(raw, dict):
         raise TypeError("configuration root must be a mapping")
-    return validate_config(raw)
+    return validate_config(raw, base_dir=path.parent)
 
 
-def validate_config(raw: dict[str, object]) -> ScraplingConfig:
+def validate_config(raw: dict[str, object], base_dir: Path | None = None) -> ScraplingConfig:
+    resolved_base_dir = (base_dir or Path.cwd()).resolve()
     start_urls = _string_list(raw.get("start_urls"), "start_urls")
     if not start_urls:
         raise ValueError("start_urls must contain at least one URL")
@@ -51,6 +63,7 @@ def validate_config(raw: dict[str, object]) -> ScraplingConfig:
     mode = str(fetcher_raw.get("mode", "http"))
     if mode not in {"http", "dynamic"}:
         raise ValueError("fetcher.mode must be 'http' or 'dynamic'")
+    typed_mode = cast(Literal["http", "dynamic"], mode)
 
     level = str(logging_raw.get("level", "INFO")).upper()
     if level not in LOG_LEVELS:
@@ -64,6 +77,13 @@ def validate_config(raw: dict[str, object]) -> ScraplingConfig:
     output_path = output_raw.get("path")
     if not isinstance(output_path, str) or not output_path:
         raise ValueError("output.path must be a non-empty string")
+    output_safe_root = (resolved_base_dir / "output").resolve()
+    resolved_output_path = _contained_output_path(output_path, output_safe_root)
+
+    session_name = _optional_string(session_raw.get("name"), "session.name")
+    if session_name and not SESSION_NAME.fullmatch(session_name):
+        raise ValueError("session.name must contain only letters, digits, dot, underscore, or dash")
+    session_path = _session_path(session_raw, resolved_base_dir, session_name)
 
     max_retries = _as_int(request_raw.get("max_retries", 3), "request.max_retries")
     backoff_seconds = _as_float(
@@ -82,22 +102,30 @@ def validate_config(raw: dict[str, object]) -> ScraplingConfig:
                 request_raw.get("timeout_seconds", 15.0), "request.timeout_seconds"
             ),
             headers=headers,
-            respect_robots_txt=bool(request_raw.get("respect_robots_txt", True)),
+            respect_robots_txt=_as_bool(
+                request_raw.get("respect_robots_txt", True), "request.respect_robots_txt"
+            ),
         ),
         limits=LimitSpec(
             max_pages=_as_int(limits_raw.get("max_pages", 3), "limits.max_pages"),
             max_items=_as_int(limits_raw.get("max_items", 50), "limits.max_items"),
             max_depth=_as_int(limits_raw.get("max_depth", 2), "limits.max_depth"),
         ),
-        fetcher=FetcherSpec(mode=mode, headless=bool(fetcher_raw.get("headless", True))),  # type: ignore[arg-type]
+        fetcher=FetcherSpec(
+            mode=typed_mode,
+            headless=_as_bool(fetcher_raw.get("headless", True), "fetcher.headless"),
+        ),
         adaptive=AdaptiveSpec(
-            enabled=bool(adaptive_raw.get("enabled", True)),
-            auto_save=bool(adaptive_raw.get("auto_save", True)),
+            enabled=_as_bool(adaptive_raw.get("enabled", True), "adaptive.enabled"),
+            auto_save=_as_bool(adaptive_raw.get("auto_save", True), "adaptive.auto_save"),
         ),
         session=SessionSpec(
-            reuse=bool(session_raw.get("reuse", True)),
-            load_persisted=bool(session_raw.get("load_persisted", False)),
-            name=_optional_env_string(session_raw.get("name"), "session.name"),
+            reuse=_as_bool(session_raw.get("reuse", True), "session.reuse"),
+            load_persisted=_as_bool(
+                session_raw.get("load_persisted", False), "session.load_persisted"
+            ),
+            name=session_name,
+            path=session_path,
         ),
         throttle=ThrottleSpec(delay_seconds=delay_seconds),
         retry=RetrySpec(max_retries=max_retries, backoff_seconds=backoff_seconds),
@@ -111,9 +139,10 @@ def validate_config(raw: dict[str, object]) -> ScraplingConfig:
             ),
         ),
         output=OutputSpec(
-            path=Path(output_path),
+            path=resolved_output_path,
+            safe_root=output_safe_root,
             encoding=str(output_raw.get("encoding", "utf-8-sig")),
-            include_header=bool(output_raw.get("include_header", True)),
+            include_header=_as_bool(output_raw.get("include_header", True), "output.include_header"),
             field_order=_string_list(output_raw.get("field_order"), "output.field_order", False),
             dedupe_keys=_string_list(output_raw.get("dedupe_keys"), "output.dedupe_keys", False),
         ),
@@ -142,8 +171,8 @@ def _field_spec(item: object, index: int) -> FieldSpec:
         kind=str(raw.get("kind", "text")),
         attr=_optional_string(raw.get("attr"), f"extract.fields[{index}].attr"),
         default=str(raw.get("default", "")),
-        required=bool(raw.get("required", False)),
-        multiple=bool(raw.get("multiple", False)),
+        required=_as_bool(raw.get("required", False), f"extract.fields[{index}].required"),
+        multiple=_as_bool(raw.get("multiple", False), f"extract.fields[{index}].multiple"),
         join_with=str(raw.get("join_with", " ")),
     )
 
@@ -155,6 +184,8 @@ def _resolve_header_refs(raw: dict[str, object]) -> dict[str, str]:
             raise TypeError("request.headers keys must be strings")
         if not isinstance(value, str):
             raise TypeError(f"request.headers.{key} must be a string")
+        if _is_sensitive_header(key) and not value.startswith("env:"):
+            raise ValueError(f"request.headers.{key} must use env:VARIABLE_NAME")
         resolved[key] = _resolve_env_ref(value, f"request.headers.{key}")
     return resolved
 
@@ -177,6 +208,47 @@ def _resolve_env_ref(value: str, name: str) -> str:
             raise ValueError(f"{name} references missing environment variable {variable}")
         return os.environ[variable]
     return value
+
+
+def _session_path(
+    raw: dict[str, object], base_dir: Path, session_name: str | None
+) -> Path | None:
+    load_persisted = _as_bool(raw.get("load_persisted", False), "session.load_persisted")
+    configured_path = raw.get("path")
+    sessions_root = (base_dir / "sessions").resolve()
+    if configured_path is not None:
+        if not isinstance(configured_path, str):
+            raise TypeError("session.path must be a string")
+        if not configured_path.startswith("env:"):
+            raise ValueError("session.path must use env:VARIABLE_NAME")
+        resolved = Path(_resolve_env_ref(configured_path, "session.path")).resolve()
+        _ensure_under(resolved, sessions_root, "session.path")
+        return resolved
+    if not load_persisted:
+        return None
+    name = session_name or "default"
+    return (sessions_root / name).resolve()
+
+
+def _contained_output_path(raw_path: str, safe_root: Path) -> Path:
+    path = Path(raw_path)
+    resolved = path.resolve() if path.is_absolute() else (safe_root.parent / path).resolve()
+    _ensure_under(resolved, safe_root, "output.path")
+    if resolved.exists() and resolved.is_dir():
+        raise ValueError("output.path points to a directory")
+    return resolved
+
+
+def _ensure_under(path: Path, root: Path, name: str) -> None:
+    try:
+        path.relative_to(root)
+    except ValueError as exc:
+        raise ValueError(f"{name} must stay under {root}") from exc
+
+
+def _is_sensitive_header(name: str) -> bool:
+    lowered = name.lower()
+    return lowered in SENSITIVE_HEADER_NAMES or "api-key" in lowered or "token" in lowered
 
 
 def _mapping(value: object, name: str, required: bool = True) -> dict[str, object]:
@@ -211,12 +283,18 @@ def _optional_string(value: object, name: str) -> str | None:
 
 
 def _as_int(value: object, name: str) -> int:
-    if not isinstance(value, int):
+    if isinstance(value, bool) or not isinstance(value, int):
         raise TypeError(f"{name} must be an integer")
     return value
 
 
 def _as_float(value: object, name: str) -> float:
-    if not isinstance(value, int | float):
+    if isinstance(value, bool) or not isinstance(value, int | float):
         raise TypeError(f"{name} must be a number")
     return float(value)
+
+
+def _as_bool(value: object, name: str) -> bool:
+    if not isinstance(value, bool):
+        raise TypeError(f"{name} must be a boolean")
+    return value

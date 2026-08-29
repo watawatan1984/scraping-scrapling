@@ -8,8 +8,14 @@ from scrapling.parser import Selector
 from scraper.models import FieldSpec, ScraplingConfig
 
 
-def extract_value(selector: Selector, field: FieldSpec, base_url: str | None = None) -> str | None:
-    selected = _select(selector, field)
+def extract_value(
+    selector: Selector,
+    field: FieldSpec,
+    base_url: str | None = None,
+    adaptive_enabled: bool = True,
+    adaptive_auto_save: bool = False,
+) -> str | None:
+    selected = _select(selector, field, adaptive_enabled, adaptive_auto_save)
     values = _values(selected, field)
     if not values:
         if field.required:
@@ -32,7 +38,13 @@ def extract_rows(page: Selector, config: ScraplingConfig, url: str) -> list[dict
     for row_selector in page.css(config.extract.row_selector):
         row: dict[str, str | None] = {}
         for field in config.extract.fields:
-            row[field.name] = extract_value(row_selector, field, url)
+            row[field.name] = extract_value(
+                row_selector,
+                field,
+                url,
+                adaptive_enabled=config.adaptive.enabled,
+                adaptive_auto_save=config.adaptive.auto_save,
+            )
         rows.append(row)
     return rows
 
@@ -44,11 +56,13 @@ def extract_next_urls(page: Selector, config: ScraplingConfig, url: str) -> list
     return [urljoin(url, value.strip()) for value in values if value and value.strip()]
 
 
-def _select(selector: Selector, field: FieldSpec) -> Any:
+def _select(
+    selector: Selector, field: FieldSpec, adaptive_enabled: bool, adaptive_auto_save: bool
+) -> Any:
     if field.css:
-        return selector.css(field.css, adaptive=True, auto_save=False)
+        return selector.css(field.css, adaptive=adaptive_enabled, auto_save=adaptive_auto_save)
     if field.xpath:
-        return selector.xpath(field.xpath, adaptive=True, auto_save=False)
+        return selector.xpath(field.xpath, adaptive=adaptive_enabled, auto_save=adaptive_auto_save)
     raise ValueError(f"field has no selector: {field.name}")
 
 

@@ -20,6 +20,7 @@ def test_choose_fetcher_prefers_dynamic_when_enabled() -> None:
 
 def test_fetch_page_retries_with_backoff(monkeypatch) -> None:
     config = load_config(Path("config/example.yaml"))
+    config.session.reuse = False
     config.retry.max_retries = 1
     config.retry.backoff_seconds = 0.25
     attempts = 0
