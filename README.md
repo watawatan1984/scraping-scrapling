@@ -99,4 +99,7 @@ DynamicFetcherの表示崩れを調べる場合は、Scrapling/ブラウザ側�
 
 ## 関連するscraping-xxxリポジトリ
 
-関連repoへの正確なcross-linkは master Task 5 で追加します。このREADMEではURLを仮置きしません。
+- [Selenium版](https://github.com/watawatan1984/scraping-selenium)
+- [Playwright版](https://github.com/watawatan1984/scraping-playwright)
+- [Scrapy版](https://github.com/watawatan1984/scraping-scrapy)
+- [Scrapling版](https://github.com/watawatan1984/scraping-scrapling)

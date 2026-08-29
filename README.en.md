@@ -99,4 +99,7 @@ This repository does not implement StealthyFetcher, proxy rotation, CAPTCHA bypa
 
 ## Related scraping-xxx Repositories
 
-Exact cross-links to related repositories are owned by master Task 5. This README does not invent placeholder URLs.
+- [Selenium version](https://github.com/watawatan1984/scraping-selenium)
+- [Playwright version](https://github.com/watawatan1984/scraping-playwright)
+- [Scrapy version](https://github.com/watawatan1984/scraping-scrapy)
+- [Scrapling version](https://github.com/watawatan1984/scraping-scrapling)
