@@ -41,7 +41,7 @@ def load_config(path: Path) -> ScraplingConfig:
         raw = yaml.safe_load(fh) or {}
     if not isinstance(raw, dict):
         raise TypeError("configuration root must be a mapping")
-    return validate_config(raw, base_dir=path.parent)
+    return validate_config(raw, base_dir=_project_root_for_config(path))
 
 
 def validate_config(raw: dict[str, object], base_dir: Path | None = None) -> ScraplingConfig:
@@ -237,6 +237,13 @@ def _contained_output_path(raw_path: str, safe_root: Path) -> Path:
     if resolved.exists() and resolved.is_dir():
         raise ValueError("output.path points to a directory")
     return resolved
+
+
+def _project_root_for_config(path: Path) -> Path:
+    for candidate in (path.parent, *path.parent.parents):
+        if (candidate / "pyproject.toml").is_file():
+            return candidate
+    return path.parent
 
 
 def _ensure_under(path: Path, root: Path, name: str) -> None:

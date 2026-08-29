@@ -80,11 +80,21 @@ def test_runner_checks_initial_and_follow_urls_with_effective_user_agent(
         ),
     }
 
-    def fake_fetch_page(cfg, url: str) -> Selector:
-        return Selector(pages[url], url=url)
+    class FakeFetchContext:
+        def __init__(self, cfg) -> None:
+            self.cfg = cfg
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def fetch(self, url: str) -> Selector:
+            return Selector(pages[url], url=url)
 
     monkeypatch.setattr("scraper.runner.RobotsPolicy", FakeRobotsPolicy)
-    monkeypatch.setattr("scraper.runner.fetch_page", fake_fetch_page)
+    monkeypatch.setattr("scraper.runner.FetchContext", FakeFetchContext)
     monkeypatch.setattr("scraper.spiders.demo_spider.extract_rows", lambda page, cfg, url: [])
 
     run_job(config)
@@ -98,6 +108,7 @@ def test_runner_checks_initial_and_follow_urls_with_effective_user_agent(
 def test_dynamic_fetcher_receives_extra_headers_and_useragent(monkeypatch: pytest.MonkeyPatch) -> None:
     config = load_config(Path("config/example.yaml"))
     config.fetcher.mode = "dynamic"
+    config.session.reuse = False
     config.request.headers = {"User-Agent": "DemoBot/1.0", "X-Trace": "trace-id"}
     captured: dict[str, Any] = {}
 
@@ -157,7 +168,20 @@ def test_runner_threads_adaptive_flags(monkeypatch: pytest.MonkeyPatch, tmp_path
         calls.append((cfg.adaptive.enabled, cfg.adaptive.auto_save))
         return []
 
-    monkeypatch.setattr("scraper.runner.fetch_page", lambda config, url: Selector("<html></html>", url=url))
+    class FakeFetchContext:
+        def __init__(self, cfg) -> None:
+            self.cfg = cfg
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def fetch(self, url: str) -> Selector:
+            return Selector("<html></html>", url=url)
+
+    monkeypatch.setattr("scraper.runner.FetchContext", FakeFetchContext)
     monkeypatch.setattr("scraper.spiders.demo_spider.extract_rows", fake_extract_rows)
     monkeypatch.setattr("scraper.runner.extract_next_urls", lambda page, config, url: [])
 
@@ -249,7 +273,20 @@ def test_runner_uses_demo_spider_parse_in_production_path(
         called.append(response.url)
         yield {"title": "A", "price": "$1", "href": "http://127.0.0.1/item"}
 
-    monkeypatch.setattr("scraper.runner.fetch_page", lambda config, url: Selector("<html></html>", url=url))
+    class FakeFetchContext:
+        def __init__(self, cfg) -> None:
+            self.cfg = cfg
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def fetch(self, url: str) -> Selector:
+            return Selector("<html></html>", url=url)
+
+    monkeypatch.setattr("scraper.runner.FetchContext", FakeFetchContext)
     monkeypatch.setattr("scraper.runner.extract_next_urls", lambda page, config, url: [])
     monkeypatch.setattr(DemoSpider, "parse", fake_parse)
 

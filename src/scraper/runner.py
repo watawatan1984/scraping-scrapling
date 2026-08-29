@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 from scraper.export import dedupe_rows, normalize_row, write_csv
 from scraper.extraction import extract_next_urls
-from scraper.fetching import effective_user_agent, fetch_page
+from scraper.fetching import FetchContext, effective_user_agent
 from scraper.models import CrawlSummary, ScraplingConfig
 from scraper.robots import RobotsPolicy
 from scraper.spiders.demo_spider import DemoSpider
@@ -28,30 +28,31 @@ def run_job(config: ScraplingConfig) -> CrawlSummary:
     queue: deque[tuple[str, int]] = deque((url, 0) for url in config.start_urls)
     allowed_origins = {_origin(url) for url in config.start_urls}
 
-    while queue and fetched < config.limits.max_pages and len(rows) < config.limits.max_items:
-        url, depth = queue.popleft()
-        if url in visited or depth > config.limits.max_depth or _origin(url) not in allowed_origins:
-            continue
-        if config.request.respect_robots_txt:
-            policy.ensure_allowed(url, user_agent)
-        if fetched:
-            time.sleep(config.throttle.delay_seconds)
-        page = fetch_page(config, url)
-        fetched += 1
-        visited.add(url)
-        LOGGER.info("fetched %s", url)
+    with FetchContext(config) as fetcher:
+        while queue and fetched < config.limits.max_pages and len(rows) < config.limits.max_items:
+            url, depth = queue.popleft()
+            if url in visited or depth > config.limits.max_depth or _origin(url) not in allowed_origins:
+                continue
+            if config.request.respect_robots_txt:
+                policy.ensure_allowed(url, user_agent)
+            if fetched:
+                time.sleep(config.throttle.delay_seconds)
+            page = fetcher.fetch(url)
+            fetched += 1
+            visited.add(url)
+            LOGGER.info("fetched %s", url)
 
-        for raw in _parse_page(spider, page):
-            rows.append(normalize_row(raw))
-            if len(rows) >= config.limits.max_items:
+            for raw in _parse_page(spider, page):
+                rows.append(normalize_row(raw))
+                if len(rows) >= config.limits.max_items:
+                    break
+
+            if fetched >= config.limits.max_pages or len(rows) >= config.limits.max_items:
                 break
 
-        if fetched >= config.limits.max_pages or len(rows) >= config.limits.max_items:
-            break
-
-        for next_url in extract_next_urls(page, config, url):
-            if next_url not in visited and _origin(next_url) in allowed_origins:
-                queue.append((next_url, depth + 1))
+            for next_url in extract_next_urls(page, config, url):
+                if next_url not in visited and _origin(next_url) in allowed_origins:
+                    queue.append((next_url, depth + 1))
 
     unique_rows = dedupe_rows(rows, config.output.dedupe_keys)
     _ensure_output_path(config)
