@@ -1,0 +1,40 @@
+start_urls:
+  - http://127.0.0.1:8768/listing/page-1.html
+request:
+  timeout_seconds: 15.0
+  delay_seconds: 0.25
+  max_retries: 3
+  backoff_seconds: 0.5
+  headers: {}
+  respect_robots_txt: true
+limits:
+  max_pages: 3
+  max_items: 50
+fetcher:
+  mode: http
+  headless: true
+adaptive:
+  enabled: true
+  auto_save: true
+session:
+  reuse: true
+  load_persisted: false
+extract:
+  row_selector: ".card"
+  fields:
+    - name: title
+      css: ".title::text"
+    - name: price
+      css: ".price::text"
+    - name: href
+      css: "a::attr(href)"
+output:
+  path: output/items.csv
+  encoding: utf-8-sig
+  include_header: true
+  field_order: [title, price, href]
+  dedupe_keys: [href]
+logging:
+  level: INFO
+  format: "%(asctime)s %(levelname)s %(name)s %(message)s"
+

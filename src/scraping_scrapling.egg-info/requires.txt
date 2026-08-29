@@ -1,0 +1,8 @@
+scrapling[fetchers]<0.5,>=0.4.15
+PyYAML<7,>=6
+
+[dev]
+pytest<9,>=8
+ruff<1,>=0.6
+mypy<2,>=1.11
+types-PyYAML>=6.0.12

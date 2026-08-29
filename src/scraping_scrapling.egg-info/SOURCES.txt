@@ -1,0 +1,12 @@
+pyproject.toml
+src/scraper/__init__.py
+src/scraper/__main__.py
+src/scraper/cli.py
+src/scraper/config.py
+src/scraper/models.py
+src/scraping_scrapling.egg-info/PKG-INFO
+src/scraping_scrapling.egg-info/SOURCES.txt
+src/scraping_scrapling.egg-info/dependency_links.txt
+src/scraping_scrapling.egg-info/entry_points.txt
+src/scraping_scrapling.egg-info/requires.txt
+src/scraping_scrapling.egg-info/top_level.txt

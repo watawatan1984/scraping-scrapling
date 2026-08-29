@@ -1,0 +1,4 @@
+title,price,href
+Alpha Widget,$10,http://127.0.0.1:8768/details/item-1.html
+Beta Widget,$20,http://127.0.0.1:8768/details/item-2.html
+
